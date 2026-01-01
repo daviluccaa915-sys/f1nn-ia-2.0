@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>F1nn IA</title>
+
+<style>
+body {
+  background:#0f0f14;
+  color:white;
+  font-family:Arial;
+  text-align:center;
+  padding:20px;
+}
+input, button {
+  padding:12px;
+  margin:6px;
+  width:90%;
+  max-width:320px;
+  border-radius:6px;
+  border:none;
+}
+button {
+  background:#6c63ff;
+  color:white;
+  font-weight:bold;
+  cursor:pointer;
+}
+.caixa {
+  background:#16161f;
+  padding:20px;
+  border-radius:10px;
+  max-width:380px;
+  margin:auto;
+}
+#chat {
+  margin-top:15px;
+  text-align:left;
+}
+.user { color:#00ffd5; }
+.ia { color:#ffb703; }
+.small { font-size:12px; opacity:0.7; }
+</style>
+</head>
+
+<body>
+
+<h1>🤖 F1nn IA</h1>
+
+<!-- LOGIN -->
+<div id="auth" class="caixa">
+  <input id="inputUser" placeholder="Usuário">
+  <input id="inputPass" type="password" placeholder="Senha">
+  <button onclick="login()">Login</button>
+  <button onclick="cadastrar()">Cadastrar</button>
+</div>
+
+<!-- APP -->
+<div id="app" class="caixa" style="display:none;">
+  <p>Logado como: <b id="nomeUser"></b></p>
+
+  <input id="msg" placeholder="Digite (ex: meu nome é Davi)">
+  <button onclick="enviar()">Enviar</button>
+  <button onclick="logout()">Sair</button>
+
+  <p class="small">
+    Dicas: <br>
+    • "meu nome é ..." <br>
+    • "eu gosto de ..." <br>
+    • "ensinar: pergunta = resposta" <br>
+    • "pesquisar: assunto"
+  </p>
+
+  <div id="chat"></div>
+</div>
+
+<script>
+let usuarioAtual = "";
+
+/* ---------- AUTH ---------- */
+function cadastrar() {
+  const u = inputUser.value.trim();
+  const p = inputPass.value;
+  if (!u || !p) return alert("Preencha tudo");
+
+  let contas = JSON.parse(localStorage.getItem("contas")) || {};
+  if (contas[u]) return alert("Usuário já existe");
+
+  contas[u] = { senha: p };
+  localStorage.setItem("contas", JSON.stringify(contas));
+  alert("Cadastro feito! Faça login.");
+}
+
+function login() {
+  const u = inputUser.value.trim();
+  const p = inputPass.value;
+  let contas = JSON.parse(localStorage.getItem("contas")) || {};
+
+  if (!contas[u] || contas[u].senha !== p) {
+    return alert("Usuário ou senha errados");
+  }
+
+  usuarioAtual = u;
+  auth.style.display = "none";
+  app.style.display = "block";
+  nomeUser.innerText = u;
+  carregarHistorico();
+}
+
+function logout() {
+  location.reload();
+}
+
+/* ---------- MEMÓRIA ---------- */
+function getPerfil() {
+  return JSON.parse(localStorage.getItem("perfil_"+usuarioAtual)) || {};
+}
+function salvarPerfil(p) {
+  localStorage.setItem("perfil_"+usuarioAtual, JSON.stringify(p));
+}
+function getAprendizado() {
+  return JSON.parse(localStorage.getItem("aprend_"+usuarioAtual)) || {};
+}
+function salvarAprendizado(a) {
+  localStorage.setItem("aprend_"+usuarioAtual, JSON.stringify(a));
+}
+
+/* ---------- CHAT ---------- */
+function limpar(t) {
+  return t.toLowerCase()
+    .normalize("NFD").replace(/[\u0300-\u036f]/g,"")
+    .trim();
+}
+
+function enviar() {
+  const texto = msg.value;
+  if (!texto) return;
+  msg.value = "";
+
+  mostrar("Você", texto, "user");
+  salvarChat("Você", texto);
+
+  interpretar(texto);
+}
+
+async function interpretar(texto) {
+  const t = limpar(texto);
+  let perfil = getPerfil();
+  let aprend = getAprendizado();
+
+  // aprender sobre a pessoa
+  if (t.startsWith("meu nome e")) {
+    perfil.nome = texto.split("é").pop().trim();
+    salvarPerfil(perfil);
+    responder("Prazer, " + perfil.nome + " 😄");
+    return;
+  }
+
+  if (t.startsWith("eu gosto de")) {
+    perfil.gosto = texto.split("de").pop().trim();
+    salvarPerfil(perfil);
+    responder("Legal! Vou lembrar que você gosta de " + perfil.gosto + " 💙");
+    return;
+  }
+
+  // ensinar respostas
+  if (t.startsWith("ensinar:")) {
+    const partes = texto.replace("ensinar:","").split("=");
+    if (partes.length === 2) {
+      aprend[limpar(partes[0])] = partes[1].trim();
+      salvarAprendizado(aprend);
+      responder("Aprendi isso 😎");
+      return;
+    }
+  }
+
+  // pesquisar na Wikipedia
+  if (t.startsWith("pesquisar:")) {
+    const tema = texto.split(":").pop().trim();
+    responder("Pesquisando sobre " + tema + " 🔎...");
+    pesquisarWiki(tema);
+    return;
+  }
+
+  // respostas aprendidas
+  if (aprend[t]) {
+    responder(aprend[t]);
+    return;
+  }
+
+  // usar memória
+  if (t.includes("meu nome") && perfil.nome) {
+    responder("Seu nome é " + perfil.nome + " 😄");
+    return;
+  }
+  if (t.includes("eu gosto") && perfil.gosto) {
+    responder("Você gosta de " + perfil.gosto + " 💙");
+    return;
+  }
+
+  // base
+  if (/oi|ola|eae/.test(t)) {
+    responder("Oi! Eu sou a F1nn IA 🤖");
+    return;
+  }
+
+  responder("Ainda não sei isso 😅 você pode me ensinar!");
+}
+
+function responder(texto) {
+  mostrar("F1nn IA", texto, "ia");
+  salvarChat("F1nn IA", texto);
+}
+
+/* ---------- WIKIPEDIA ---------- */
+async function pesquisarWiki(tema) {
+  try {
+    const url = "https://pt.wikipedia.org/api/rest_v1/page/summary/" + encodeURIComponent(tema);
+    const r = await fetch(url);
+    const d = await r.json();
+    if (d.extract) responder(d.extract);
+    else responder("Não encontrei isso 😕");
+  } catch {
+    responder("Erro ao pesquisar 😢");
+  }
+}
+
+/* ---------- HISTÓRICO ---------- */
+function salvarChat(quem, texto) {
+  const key = "chat_"+usuarioAtual;
+  let h = JSON.parse(localStorage.getItem(key)) || [];
+  h.push({quem,texto});
+  localStorage.setItem(key, JSON.stringify(h));
+}
+function carregarHistorico() {
+  const key = "chat_"+usuarioAtual;
+  let h = JSON.parse(localStorage.getItem(key)) || [];
+  h.forEach(m => mostrar(m.quem, m.texto, m.quem==="Você"?"user":"ia"));
+}
+function mostrar(q,t,c) {
+  const d = document.createElement("div");
+  d.className = c;
+  d.innerText = q + ": " + t;
+  chat.appendChild(d);
+}
+</script>
+
+</body>
+</html>
+
